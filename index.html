@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>Colores 100 por filas</title>
+<meta name="description" content="Puzle de colores: desliza una fila o columna hasta el borde, funde los cuadrados seguidos del mismo color y llega a 100.">
+<style>
+:root{--f:#eef0f6;--t:#1c2033;--c:#d5d9e6;--h:#e3e6f0;--suave:#5a6076}
+@media(prefers-color-scheme:dark){:root{--f:#12141f;--t:#eef0f8;--c:#232839;--h:#2e3449;--suave:#a7adc4}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--f);color:var(--t);font-family:ui-rounded,system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center;-webkit-user-select:none;user-select:none;padding-bottom:env(safe-area-inset-bottom,0px)}
+main{--w:min(94vw,max(56vh,280px),520px);width:var(--w);margin:auto;padding:14px 0 20px}
+h1{margin:0 0 12px;font-size:1.4rem}
+.barra{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.grupo{display:flex;gap:4px;padding:4px;background:var(--c);border-radius:14px}
+button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:8px 14px;min-height:42px;background:var(--c);color:var(--t);cursor:pointer}
+.grupo button{background:transparent;line-height:1.15;padding:5px 12px}
+.grupo small{display:block;font-size:.72rem;font-weight:600}
+button[aria-pressed="true"]{background:var(--t);color:var(--f)}
+button:active{transform:scale(.96)}
+:focus-visible{outline:3px solid var(--t);outline-offset:2px}
+.marcador{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.marcador div{background:var(--h);border-radius:12px;padding:6px}
+.marcador small{display:block;color:var(--suave);font-size:.72rem}
+.marcador b{font-size:1.15rem;font-variant-numeric:tabular-nums}
+#tab{position:relative;width:100%;aspect-ratio:1;padding:6px;background:var(--c);border-radius:16px;display:grid;gap:6px;touch-action:none;cursor:grab;overflow:hidden}
+#tab.arrastrando{cursor:grabbing}
+.hueco{background:var(--h);border-radius:10px}
+#tab:focus-visible .hueco.sel{box-shadow:inset 0 0 0 3px var(--t)}
+.ficha{position:absolute;left:0;top:0;will-change:transform}
+.ficha span{display:grid;place-items:center;width:100%;height:100%;border-radius:10px;color:#fff;font-weight:800;box-shadow:inset 0 -4px 0 rgba(0,0,0,.18)}
+.c0 span{background:#d92d3a}
+.c1 span{background:#ffd21f;color:#2b2200}
+.c2 span{background:#148a47}
+.nace span{animation:nace .2s ease-out}
+.funde span{animation:funde .22s ease-out}
+@keyframes nace{from{transform:scale(.3);opacity:0}}
+@keyframes funde{45%{transform:scale(1.13)}}
+.zona{position:relative}
+#final{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;border-radius:16px;background:rgba(15,17,28,.82);color:#fff;animation:aparece .3s .35s both}
+#final[hidden]{display:none}
+#final h2{margin:0;font-size:1.8rem}
+#final p{margin:0 0 6px}
+#final button{background:#fff;color:#1c2033;min-width:190px}
+#final button:focus-visible{outline-color:#ffd21f}
+@keyframes aparece{from{opacity:0;visibility:hidden}}
+#msg{margin:10px 0 0;min-height:1.4em;font-weight:700}
+#reglas{margin:2px 0 0;color:var(--suave);font-size:.9rem;line-height:1.45}
+@media(prefers-reduced-motion:reduce){.nace span,.funde span{animation:none}.ficha{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Colores 100 por filas</h1>
+  <div class="barra">
+    <div class="grupo" id="tams" role="group" aria-label="Tamaño del tablero">
+      <button type="button" data-tam="4">4×4<small>Difícil</small></button>
+      <button type="button" data-tam="5">5×5<small>Medio</small></button>
+      <button type="button" data-tam="6">6×6<small>Fácil</small></button>
+    </div>
+    <button type="button" id="nueva">Nueva partida</button>
+  </div>
+  <div class="marcador">
+    <div><small>Mayor (meta 100)</small><b id="mayor">1</b></div>
+    <div><small>Tiempo</small><b id="tiempo">0:00</b></div>
+    <div><small>Récord</small><b id="record">—</b></div>
+  </div>
+  <div class="zona">
+    <div id="tab" tabindex="0" role="application"></div>
+    <div id="final" role="alertdialog" aria-labelledby="ftit" aria-describedby="ftxt" hidden>
+      <h2 id="ftit">Fin de la partida</h2>
+      <p id="ftxt"></p>
+      <button type="button" id="otra">Jugar otra vez</button>
+      <button type="button" id="ver">Ver tablero</button>
+    </div>
+  </div>
+  <p id="msg" role="status"></p>
+  <p id="reglas">Arrastra o da un toque rápido: la fila o columna se desliza hasta el borde y los cuadrados seguidos del mismo color se funden y suman. Con teclado: flechas para elegir casilla, Mayús + flecha para mover.</p>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const tab = $('tab');
+const NOMBRES = ['rojo', 'amarillo', 'verde'];
+const CLAVE = 'colfilas100v3-';   // misma clave: se conserva la partida guardada
+const PAD = 6, HUECO = 6;
+
+let n = 4, g = [], fichas = [], ganado = false;
+let lado = 0, paso = 0;
+let gesto = null, pendiente = null, sel = 0;
+let tiempo = 0, desde = null, reloj = null, confirmar = 0;
+
+/* ---------- Guardado y reloj ---------- */
+const leer = k => { try { return JSON.parse(localStorage.getItem(CLAVE + k)); } catch (e) { return null; } };
+const escribir = (k, v) => { try { localStorage.setItem(CLAVE + k, JSON.stringify(v)); } catch (e) {} };
+const ahora = () => tiempo + (desde ? Date.now() - desde : 0);
+const guardar = () => escribir(n, { g, ganado, tiempo: ahora() });
+
+function formato(ms) {
+  const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+  const dos = x => String(x).padStart(2, '0');
+  return h ? h + ':' + dos(m) + ':' + dos(s % 60) : m + ':' + dos(s % 60);
+}
+const pintarTiempo = () => { $('tiempo').textContent = formato(ahora()); };
+function arrancar() {
+  if (desde || ganado || bloqueado()) return;
+  desde = Date.now();
+  reloj = setInterval(pintarTiempo, 250);
+}
+function parar() {
+  tiempo = ahora();
+  desde = null;
+  clearInterval(reloj);
+  pintarTiempo();
+}
+
+/* ---------- Reglas ---------- */
+function salir() {
+  const libres = [];
+  g.forEach((x, i) => { if (!x) libres.push(i); });
+  if (!libres.length) return -1;
+  const j = libres[Math.floor(Math.random() * libres.length)];
+  g[j] = { c: Math.floor(Math.random() * 3), v: 1 };
+  return j;
+}
+
+function bloqueado() {
+  return g.every((x, i) => x &&
+    !(i % n < n - 1 && g[i + 1] && g[i + 1].c === x.c) &&
+    !(i + n < n * n && g[i + n] && g[i + n].c === x.c));
+}
+
+// Calcula qué pasa al mover hacia dir la línea que contiene la casilla origen
+function planificar(dir, origen) {
+  const fila = Math.floor(origen / n), col = origen % n;
+  const linea = Array.from({ length: n }, (_, i) =>   // desde la pared hacia atrás
+    dir === 'izq' ? fila * n + i :
+    dir === 'der' ? fila * n + n - 1 - i :
+    dir === 'arr' ? i * n + col : (n - 1 - i) * n + col);
+  const lista = [];
+  linea.forEach((idx, p) => { if (g[idx]) lista.push({ idx, p }); });
+
+  const grupos = [];
+  for (const f of lista) {
+    const ult = grupos[grupos.length - 1];
+    if (ult && ult.c === g[f.idx].c) { ult.v += g[f.idx].v; ult.partes.push(f); }
+    else grupos.push({ c: g[f.idx].c, v: g[f.idx].v, partes: [f] });
+  }
+  let max = 0;
+  const viajes = [];
+  grupos.forEach((gr, q) => gr.partes.forEach(f => {
+    viajes.push({ idx: f.idx, casillas: f.p - q });
+    max = Math.max(max, f.p - q);
+  }));
+  return {
+    linea, grupos, viajes, max,
+    eje: dir === 'izq' || dir === 'der' ? 'x' : 'y',
+    signo: dir === 'der' || dir === 'aba' ? 1 : -1,
+    cambia: max > 0 || grupos.some(gr => gr.partes.length > 1)
+  };
+}
+
+/* ---------- Fichas en pantalla ---------- */
+function medir() {
+  lado = (tab.clientWidth - 2 * PAD - (n - 1) * HUECO) / n;
+  paso = lado + HUECO;
+}
+
+function colocar(el, idx, dx = 0, dy = 0, ms = 0) {
+  el.style.transition = ms ? `transform ${ms}ms cubic-bezier(.25,.8,.35,1), opacity ${ms}ms` : 'none';
+  el.style.width = el.style.height = lado + 'px';
+  el.style.transform = `translate3d(${PAD + (idx % n) * paso + dx}px,${PAD + Math.floor(idx / n) * paso + dy}px,0)`;
+}
+
+function vestir(el, x, efecto) {
+  el.className = 'ficha c' + x.c;
+  const s = el.firstChild;
+  s.textContent = x.v;
+  s.style.fontSize = lado * (x.v >= 100 ? .34 : .44) + 'px';
+  if (efecto) { void el.offsetWidth; el.classList.add(efecto); }
+}
+
+function crear(idx, efecto) {
+  const el = document.createElement('div');
+  el.appendChild(document.createElement('span'));
+  tab.appendChild(el);
+  vestir(el, g[idx], efecto);
+  colocar(el, idx);
+  fichas[idx] = el;
+}
+
+function montar() {
+  tab.textContent = '';
+  tab.style.gridTemplate = `repeat(${n},1fr) / repeat(${n},1fr)`;
+  for (let i = 0; i < n * n; i++) {
+    const h = document.createElement('div');
+    h.className = 'hueco' + (i === sel ? ' sel' : '');
+    tab.appendChild(h);
+  }
+  medir();
+  fichas = [];
+  g.forEach((x, i) => { if (x) crear(i); });
+  marcador();
+}
+
+function marcador() {
+  const mayor = g.reduce((m, x) => x ? Math.max(m, x.v) : m, 0);
+  const fin = bloqueado();
+  const recien = mayor >= 100 && !ganado;
+  if (recien) {
+    ganado = true;
+    parar();
+    const r = leer('record-' + n);
+    if (tiempo > 0 && (!r || tiempo < r)) escribir('record-' + n, tiempo);
+  }
+  if (fin) parar();
+  const r = leer('record-' + n);
+  $('mayor').textContent = mayor;
+  $('record').textContent = r ? formato(r) : '—';
+  $('msg').textContent = fin ? 'Fin de la partida: no quedan movimientos.' :
+    ganado ? `¡Has llegado a 100${tiempo ? ' en ' + formato(tiempo) : ''}! Puedes seguir jugando.` : '';
+  tab.setAttribute('aria-label', 'Tablero. ' + Array.from({ length: n }, (_, f) =>
+    `Fila ${f + 1}: ` + g.slice(f * n, f * n + n).map(x => x ? NOMBRES[x.c] + ' ' + x.v : 'vacía').join(', ')).join('. '));
+  pintarTiempo();
+  $('final').hidden = !(recien || fin);
+  $('ftit').textContent = recien ? '¡Enhorabuena!' : 'Fin de la partida';
+  $('ftxt').textContent = recien ? `¡Lo has conseguido! Has llegado a 100. Tiempo: ${formato(tiempo)}` :
+    `No quedan movimientos. Mayor: ${mayor} · Tiempo: ${formato(tiempo)}`;
+  $('ver').textContent = recien && !fin ? 'Seguir jugando' : 'Ver tablero';
+}
+
+/* ---------- Movimiento ---------- */
+// Termina al instante la animación en curso, para no perder ningún gesto
+function asentar() {
+  if (!pendiente) return;
+  clearTimeout(pendiente.id);
+  const fin = pendiente.fin;
+  pendiente = null;
+  fin();
+}
+
+function desplazar(plan, px) {
+  const d = Math.abs(px);
+  for (const v of plan.viajes) {
+    const a = plan.signo * (plan.cambia ? Math.min(d, v.casillas * paso) : Math.min(d * .15, 8));
+    const el = fichas[v.idx];
+    el.style.zIndex = n - plan.linea.indexOf(v.idx);
+    colocar(el, v.idx, plan.eje === 'x' ? a : 0, plan.eje === 'y' ? a : 0);
+  }
+}
+
+const devolver = plan => plan && plan.viajes.forEach(v => colocar(fichas[v.idx], v.idx, 0, 0, 160));
+
+function mover(plan, recorrido = 0) {
+  if (!plan.cambia) return devolver(plan);
+  arrancar();
+  const resto = Math.max(0, plan.max * paso - recorrido);
+  const ms = Math.round(Math.min(200, 90 + resto * .35));
+  const sobran = [], fundidas = [], nuevas = fichas.slice();
+  plan.linea.forEach(i => { delete nuevas[i]; });
+
+  // La lógica se actualiza ya; la pantalla la alcanza después
+  const antes = plan.grupos.map(gr => gr.partes.map(f => fichas[f.idx]));
+  plan.linea.forEach(i => { g[i] = null; });
+  plan.grupos.forEach((gr, q) => {
+    const destino = plan.linea[q];
+    g[destino] = { c: gr.c, v: gr.v };
+    antes[q].forEach((el, k) => {
+      el.style.zIndex = n - q - k;
+      colocar(el, destino, 0, 0, ms);
+      if (k) { el.style.opacity = .4; sobran.push(el); }
+    });
+    nuevas[destino] = antes[q][0];
+    if (antes[q].length > 1) fundidas.push(destino);
+  });
+  fichas = nuevas;
+  const nacida = salir();
+  guardar();
+
+  pendiente = {
+    id: setTimeout(asentar, ms),
+    fin() {
+      sobran.forEach(el => el.remove());
+      fichas.forEach((el, i) => { el.style.zIndex = ''; colocar(el, i); el.classList.remove('nace', 'funde'); });
+      fundidas.forEach(i => vestir(fichas[i], g[i], 'funde'));
+      if (nacida >= 0) crear(nacida, 'nace');
+      marcador();
+      guardar();
+    }
+  };
+}
+
+/* ---------- Gestos ---------- */
+tab.addEventListener('pointerdown', e => {
+  if (gesto || e.button > 0) return;
+  asentar();
+  if (!$('final').hidden) return;
+  const r = tab.getBoundingClientRect();
+  const casilla = v => Math.max(0, Math.min(n - 1, Math.floor((v - PAD) / paso)));
+  gesto = {
+    id: e.pointerId, x: e.clientX, y: e.clientY,
+    i: casilla(e.clientY - r.top) * n + casilla(e.clientX - r.left),
+    dir: null, plan: null, d: 0, muestras: []
+  };
+  tab.classList.add('arrastrando');
+  try { tab.setPointerCapture(e.pointerId); } catch (err) {}
+});
+
+function seguir(e) {
+  const dx = e.clientX - gesto.x, dy = e.clientY - gesto.y;
+  // Cerca del origen se puede cambiar de fila a columna sin soltar
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) {
+    devolver(gesto.plan);
+    gesto.dir = gesto.plan = gesto.eje = null;
+    gesto.d = 0;
+    gesto.muestras = [];
+    return;
+  }
+  if (!gesto.eje) gesto.eje = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+  const d = gesto.eje === 'x' ? dx : dy;
+  const dir = gesto.eje === 'x' ? (d > 0 ? 'der' : 'izq') : (d > 0 ? 'aba' : 'arr');
+  if (dir !== gesto.dir) {
+    devolver(gesto.plan);
+    gesto.dir = dir;
+    gesto.plan = planificar(dir, gesto.i);
+    gesto.muestras = [];
+  }
+  gesto.d = Math.abs(d);
+  const t = e.timeStamp;
+  gesto.muestras.push({ t, d: gesto.d });
+  while (gesto.muestras.length > 2 && t - gesto.muestras[0].t > 90) gesto.muestras.shift();
+  desplazar(gesto.plan, gesto.d);
+}
+
+tab.addEventListener('pointermove', e => { if (gesto && e.pointerId === gesto.id) seguir(e); });
+
+function soltar(e, cancelado) {
+  if (!gesto || e.pointerId !== gesto.id) return;
+  if (!cancelado) seguir(e);
+  const { plan, d, muestras } = gesto;
+  gesto = null;
+  tab.classList.remove('arrastrando');
+  if (!plan) return;
+  const a = muestras[0], b = muestras[muestras.length - 1];
+  const vel = a && b.t > a.t ? (b.d - a.d) / (b.t - a.t) : 0;   // px por ms
+  const lejos = d >= Math.max(18, Math.min(34, paso * .25));
+  const golpe = vel > .35 && d > 12;        // toque rápido y corto
+  const arrepentido = vel < -.35;           // vuelta atrás con decisión
+  if (!cancelado && !arrepentido && (lejos || golpe)) mover(plan, d);
+  else devolver(plan);
+}
+tab.addEventListener('pointerup', e => soltar(e, false));
+tab.addEventListener('pointercancel', e => soltar(e, true));
+tab.addEventListener('contextmenu', e => e.preventDefault());
+
+tab.addEventListener('keydown', e => {
+  const dir = { ArrowLeft: 'izq', ArrowRight: 'der', ArrowUp: 'arr', ArrowDown: 'aba' }[e.key];
+  if (!dir || gesto) return;
+  e.preventDefault();
+  asentar();
+  if (!$('final').hidden) return;
+  if (e.shiftKey) return mover(planificar(dir, sel));
+  let f = Math.floor(sel / n), c = sel % n;
+  if (dir === 'izq') c = (c + n - 1) % n;
+  if (dir === 'der') c = (c + 1) % n;
+  if (dir === 'arr') f = (f + n - 1) % n;
+  if (dir === 'aba') f = (f + 1) % n;
+  tab.children[sel].classList.remove('sel');
+  sel = f * n + c;
+  tab.children[sel].classList.add('sel');
+});
+
+/* ---------- Partidas ---------- */
+function nueva() {
+  asentar();
+  parar();
+  tiempo = 0;
+  ganado = false;
+  g = Array(n * n).fill(null);
+  salir();
+  salir();
+  montar();
+  guardar();
+  restaurarBoton();
+}
+
+function valida(s) {
+  return s && Array.isArray(s.g) && s.g.length === n * n &&
+    s.g.every(x => x === null || (typeof x === 'object' && [0, 1, 2].includes(x.c) && x.v > 0)) &&
+    (s.tiempo === undefined || s.tiempo >= 0);
+}
+
+function cargar(t) {
+  asentar();
+  if (g.length) { parar(); guardar(); }
+  n = t;
+  sel = 0;
+  escribir('n', n);
+  $('tams').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.tam) === n));
+  restaurarBoton();
+  const s = leer(n);
+  if (!valida(s)) return nueva();
+  g = s.g;
+  ganado = !!s.ganado;
+  tiempo = s.tiempo || 0;
+  montar();
+}
+
+function restaurarBoton() {
+  clearTimeout(confirmar);
+  confirmar = 0;
+  $('nueva').textContent = 'Nueva partida';
+}
+
+$('tams').addEventListener('click', e => {
+  const b = e.target.closest('button[data-tam]');
+  if (b && !gesto && Number(b.dataset.tam) !== n) cargar(Number(b.dataset.tam));
+});
+
+$('nueva').addEventListener('click', () => {
+  if (gesto) return;
+  asentar();
+  if (confirmar || bloqueado() || ahora() === 0) return nueva();
+  $('nueva').textContent = '¿Seguro? Toca otra vez';
+  confirmar = setTimeout(restaurarBoton, 3000);
+});
+
+$('otra').addEventListener('click', nueva);
+$('ver').addEventListener('click', () => { $('final').hidden = true; });
+
+/* ---------- Arranque ---------- */
+let pausado = false;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    asentar();
+    pausado = !!desde;
+    parar();
+    guardar();
+  } else if (pausado) arrancar();
+});
+window.addEventListener('pagehide', guardar);
+new ResizeObserver(() => {
+  if (!g.length || gesto) return;
+  asentar();
+  medir();
+  fichas.forEach((el, i) => { colocar(el, i); vestir(el, g[i]); });
+}).observe(tab);
+
+const guardado = leer('n');
+cargar([4, 5, 6].includes(guardado) ? guardado : 4);
+</script>
+</body>
+</html>
