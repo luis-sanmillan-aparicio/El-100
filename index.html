@@ -46,6 +46,8 @@ button:active{transform:scale(.96)}
 #final p{margin:0 0 6px}
 #final button{background:#fff;color:#1c2033;min-width:190px}
 #final button:focus-visible{outline-color:#ffd21f}
+/* En una victoria, "Seguir jugando" va primero */
+#final.premio #otra{order:1;background:transparent;color:#fff;box-shadow:inset 0 0 0 2px #fff}
 @keyframes aparece{from{opacity:0;visibility:hidden}}
 #msg{margin:10px 0 0;min-height:1.4em;font-weight:700}
 #reglas{margin:2px 0 0;color:var(--suave);font-size:.9rem;line-height:1.45}
@@ -64,9 +66,9 @@ button:active{transform:scale(.96)}
     <button type="button" id="nueva">Nueva partida</button>
   </div>
   <div class="marcador">
-    <div><small>Mayor (meta 100)</small><b id="mayor">1</b></div>
+    <div><small id="meta">Mayor (meta 100)</small><b id="mayor">1</b></div>
     <div><small>Tiempo</small><b id="tiempo">0:00</b></div>
-    <div><small>Récord</small><b id="record">—</b></div>
+    <div><small>Récord (1er 100)</small><b id="record">—</b></div>
   </div>
   <div class="zona">
     <div id="tab" tabindex="0" role="application"></div>
@@ -88,7 +90,7 @@ const NOMBRES = ['rojo', 'amarillo', 'verde'];
 const CLAVE = 'colfilas100v3-';   // misma clave: se conserva la partida guardada
 const PAD = 6, HUECO = 6;
 
-let n = 4, g = [], fichas = [], ganado = false;
+let n = 4, g = [], fichas = [], logrados = 0, marca = 0;   // logrados: cienes conseguidos; marca: tiempo del último
 let lado = 0, paso = 0;
 let gesto = null, pendiente = null, sel = 0;
 let tiempo = 0, desde = null, reloj = null, confirmar = 0;
@@ -97,7 +99,7 @@ let tiempo = 0, desde = null, reloj = null, confirmar = 0;
 const leer = k => { try { return JSON.parse(localStorage.getItem(CLAVE + k)); } catch (e) { return null; } };
 const escribir = (k, v) => { try { localStorage.setItem(CLAVE + k, JSON.stringify(v)); } catch (e) {} };
 const ahora = () => tiempo + (desde ? Date.now() - desde : 0);
-const guardar = () => escribir(n, { g, ganado, tiempo: ahora() });
+const guardar = () => escribir(n, { g, marca, tiempo: ahora() });
 
 function formato(ms) {
   const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
@@ -106,7 +108,7 @@ function formato(ms) {
 }
 const pintarTiempo = () => { $('tiempo').textContent = formato(ahora()); };
 function arrancar() {
-  if (desde || ganado || bloqueado()) return;
+  if (desde || bloqueado()) return;
   desde = Date.now();
   reloj = setInterval(pintarTiempo, 250);
 }
@@ -116,6 +118,12 @@ function parar() {
   clearInterval(reloj);
   pintarTiempo();
 }
+
+/* ---------- Cienes ---------- */
+// Cada 100 puntos de una ficha cuenta: dos fichas de 100 o una de 200 son dos cienes
+const contarCienes = () => g.reduce((t, x) => x ? t + Math.floor(x.v / 100) : t, 0);
+const ORDINALES = ['primer', 'segundo', 'tercer', 'cuarto', 'quinto', 'sexto', 'séptimo', 'octavo', 'noveno', 'décimo'];
+const cien = k => ORDINALES[k - 1] ? `${ORDINALES[k - 1]} 100` : `100 número ${k}`;
 
 /* ---------- Reglas ---------- */
 function salir() {
@@ -209,27 +217,35 @@ function montar() {
 function marcador() {
   const mayor = g.reduce((m, x) => x ? Math.max(m, x.v) : m, 0);
   const fin = bloqueado();
-  const recien = mayor >= 100 && !ganado;
+  const total = contarCienes();
+  const recien = total > logrados;
   if (recien) {
-    ganado = true;
-    parar();
+    const t = ahora();
     const r = leer('record-' + n);
-    if (tiempo > 0 && (!r || tiempo < r)) escribir('record-' + n, tiempo);
+    if (!logrados && t > 0 && (!r || t < r)) escribir('record-' + n, t);
+    logrados = total;
+    marca = t;
   }
   if (fin) parar();
   const r = leer('record-' + n);
+  const siguiente = cien(logrados + 1);
+  $('meta').textContent = logrados ? `Mayor (cienes: ${logrados})` : 'Mayor (meta 100)';
   $('mayor').textContent = mayor;
   $('record').textContent = r ? formato(r) : '—';
   $('msg').textContent = fin ? 'Fin de la partida: no quedan movimientos.' :
-    ganado ? `¡Has llegado a 100${tiempo ? ' en ' + formato(tiempo) : ''}! Puedes seguir jugando.` : '';
+    logrados ? `${logrados === 1 ? 'Primer 100' : logrados + ' cienes'} en ${formato(marca)}. ¡A por el ${siguiente}!` : '';
   tab.setAttribute('aria-label', 'Tablero. ' + Array.from({ length: n }, (_, f) =>
     `Fila ${f + 1}: ` + g.slice(f * n, f * n + n).map(x => x ? NOMBRES[x.c] + ' ' + x.v : 'vacía').join(', ')).join('. '));
   pintarTiempo();
   $('final').hidden = !(recien || fin);
+  $('final').classList.toggle('premio', recien && !fin);
   $('ftit').textContent = recien ? '¡Enhorabuena!' : 'Fin de la partida';
-  $('ftxt').textContent = recien ? `¡Lo has conseguido! Has llegado a 100. Tiempo: ${formato(tiempo)}` :
-    `No quedan movimientos. Mayor: ${mayor} · Tiempo: ${formato(tiempo)}`;
-  $('ver').textContent = recien && !fin ? 'Seguir jugando' : 'Ver tablero';
+  $('ftxt').textContent = recien
+    ? `Has conseguido el ${cien(logrados)} en ${formato(marca)}. ` +
+      (fin ? 'Ya no quedan movimientos.' : `¡Ahora a por el ${siguiente}!`)
+    : `No quedan movimientos. Cienes: ${logrados} · Mayor: ${mayor} · Tiempo: ${formato(tiempo)}`;
+  $('otra').textContent = fin ? 'Jugar otra vez' : 'Nueva partida';
+  $('ver').textContent = fin ? 'Ver tablero' : 'Seguir jugando';
 }
 
 /* ---------- Movimiento ---------- */
@@ -378,7 +394,8 @@ function nueva() {
   asentar();
   parar();
   tiempo = 0;
-  ganado = false;
+  logrados = 0;
+  marca = 0;
   g = Array(n * n).fill(null);
   salir();
   salir();
@@ -404,8 +421,9 @@ function cargar(t) {
   const s = leer(n);
   if (!valida(s)) return nueva();
   g = s.g;
-  ganado = !!s.ganado;
   tiempo = s.tiempo || 0;
+  logrados = contarCienes();
+  marca = logrados ? s.marca || tiempo : 0;   // partidas antiguas: no guardaban la marca
   montar();
 }
 
