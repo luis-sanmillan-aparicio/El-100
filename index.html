@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>EL 100</title>
-<meta name="description" content="Puzle de colores: desliza una fila o columna hasta el borde, funde los cuadrados seguidos del mismo color y llega a 100.">
+<meta name="description" content="Puzle de colores: desliza una fila o columna hasta el borde, funde los cuadrados seguidos del mismo color y consigue un 100 de cada color.">
 <style>
 :root{--f:#eef0f6;--t:#1c2033;--c:#d5d9e6;--h:#e3e6f0;--suave:#5a6076}
 @media(prefers-color-scheme:dark){:root{--f:#12141f;--t:#eef0f8;--c:#232839;--h:#2e3449;--suave:#a7adc4}}
@@ -46,7 +46,7 @@ button:active{transform:scale(.96)}
 #final p{margin:0 0 6px}
 #final button{background:#fff;color:#1c2033;min-width:190px}
 #final button:focus-visible{outline-color:#ffd21f}
-/* En una victoria, "Seguir jugando" va primero */
+/* Al conseguir un color, "Seguir jugando" va primero */
 #final.premio #otra{order:1;background:transparent;color:#fff;box-shadow:inset 0 0 0 2px #fff}
 @keyframes aparece{from{opacity:0;visibility:hidden}}
 #msg{margin:10px 0 0;min-height:1.4em;font-weight:700}
@@ -66,9 +66,9 @@ button:active{transform:scale(.96)}
     <button type="button" id="nueva">Nueva partida</button>
   </div>
   <div class="marcador">
-    <div><small id="meta">Mayor (meta 100)</small><b id="mayor">1</b></div>
+    <div><small id="meta">Mayor (100: 0 de 3)</small><b id="mayor">1</b></div>
     <div><small>Tiempo</small><b id="tiempo">0:00</b></div>
-    <div><small>Récord (1er 100)</small><b id="record">—</b></div>
+    <div><small>Récord (3 × 100)</small><b id="record">—</b></div>
   </div>
   <div class="zona">
     <div id="tab" tabindex="0" role="application"></div>
@@ -80,7 +80,7 @@ button:active{transform:scale(.96)}
     </div>
   </div>
   <p id="msg" role="status"></p>
-  <p id="reglas">Arrastra o da un toque rápido: la fila o columna se desliza hasta el borde y los cuadrados seguidos del mismo color se funden y suman. Con teclado: flechas para elegir casilla, Mayús + flecha para mover.</p>
+  <p id="reglas">Meta: un 100 de cada color (rojo, amarillo y verde). Arrastra o da un toque rápido: la fila o columna se desliza hasta el borde y los cuadrados seguidos del mismo color se funden y suman. Con teclado: flechas para elegir casilla, Mayús + flecha para mover.</p>
 </main>
 <script>
 'use strict';
@@ -90,7 +90,7 @@ const NOMBRES = ['rojo', 'amarillo', 'verde'];
 const CLAVE = 'colfilas100v3-';   // misma clave: se conserva la partida guardada
 const PAD = 6, HUECO = 6;
 
-let n = 4, g = [], fichas = [], logrados = 0, marca = 0;   // logrados: cienes conseguidos; marca: tiempo del último
+let n = 4, g = [], fichas = [], logrados = [], marca = 0;   // logrados: colores con 100, en orden; marca: tiempo del último
 let lado = 0, paso = 0;
 let gesto = null, pendiente = null, sel = 0;
 let tiempo = 0, desde = null, reloj = null, confirmar = 0;
@@ -108,7 +108,7 @@ function formato(ms) {
 }
 const pintarTiempo = () => { $('tiempo').textContent = formato(ahora()); };
 function arrancar() {
-  if (desde || bloqueado()) return;
+  if (desde || ganado() || bloqueado()) return;
   desde = Date.now();
   reloj = setInterval(pintarTiempo, 250);
 }
@@ -119,11 +119,11 @@ function parar() {
   pintarTiempo();
 }
 
-/* ---------- Cienes ---------- */
-// Cada 100 puntos de una ficha cuenta: dos fichas de 100 o una de 200 son dos cienes
-const contarCienes = () => g.reduce((t, x) => x ? t + Math.floor(x.v / 100) : t, 0);
-const ORDINALES = ['primer', 'segundo', 'tercer', 'cuarto', 'quinto', 'sexto', 'séptimo', 'octavo', 'noveno', 'décimo'];
-const cien = k => ORDINALES[k - 1] ? `${ORDINALES[k - 1]} 100` : `100 número ${k}`;
+/* ---------- Objetivo: un 100 de cada color ---------- */
+const coloresCon100 = () => [0, 1, 2].filter(c => g.some(x => x && x.c === c && x.v >= 100));
+const ganado = () => logrados.length === 3;
+const lista = cs => cs.map(c => NOMBRES[c]).join(' y ');
+const faltan = () => [0, 1, 2].filter(c => !logrados.includes(c));
 
 /* ---------- Reglas ---------- */
 function salir() {
@@ -216,34 +216,39 @@ function montar() {
 
 function marcador() {
   const mayor = g.reduce((m, x) => x ? Math.max(m, x.v) : m, 0);
-  const fin = bloqueado();
-  const total = contarCienes();
-  const recien = total > logrados;
+  const nuevos = coloresCon100().filter(c => !logrados.includes(c));
+  const recien = nuevos.length > 0;
   if (recien) {
-    const t = ahora();
-    const r = leer('record-' + n);
-    if (!logrados && t > 0 && (!r || t < r)) escribir('record-' + n, t);
-    logrados = total;
-    marca = t;
+    logrados.push(...nuevos);
+    marca = ahora();
   }
+  const victoria = ganado();
+  const fin = victoria || bloqueado();
   if (fin) parar();
-  const r = leer('record-' + n);
-  const siguiente = cien(logrados + 1);
-  $('meta').textContent = logrados ? `Mayor (cienes: ${logrados})` : 'Mayor (meta 100)';
+  if (recien && victoria) {
+    const r = leer('record3-' + n);
+    if (marca > 0 && (!r || marca < r)) escribir('record3-' + n, marca);
+  }
+  const r = leer('record3-' + n);
+  const quedan = faltan();
+  const pendientes = (quedan.length === 1 ? 'solo falta el ' : 'faltan el ') + quedan.map(c => NOMBRES[c]).join(' y el ');
+  $('meta').textContent = logrados.length ? `Mayor (100: ${logrados.map(c => NOMBRES[c]).join(', ')})` : 'Mayor (100: 0 de 3)';
   $('mayor').textContent = mayor;
   $('record').textContent = r ? formato(r) : '—';
-  $('msg').textContent = fin ? 'Fin de la partida: no quedan movimientos.' :
-    logrados ? `${logrados === 1 ? 'Primer 100' : logrados + ' cienes'} en ${formato(marca)}. ¡A por el ${siguiente}!` : '';
+  $('msg').textContent = victoria ? `¡Victoria final en ${formato(marca)}!` :
+    fin ? 'Fin de la partida: no quedan movimientos.' :
+    logrados.length ? `Ya te queda menos para la victoria final: ${pendientes}.` : '';
   tab.setAttribute('aria-label', 'Tablero. ' + Array.from({ length: n }, (_, f) =>
     `Fila ${f + 1}: ` + g.slice(f * n, f * n + n).map(x => x ? NOMBRES[x.c] + ' ' + x.v : 'vacía').join(', ')).join('. '));
   pintarTiempo();
   $('final').hidden = !(recien || fin);
   $('final').classList.toggle('premio', recien && !fin);
-  $('ftit').textContent = recien ? '¡Enhorabuena!' : 'Fin de la partida';
-  $('ftxt').textContent = recien
-    ? `Has conseguido el ${cien(logrados)} en ${formato(marca)}. ` +
-      (fin ? 'Ya no quedan movimientos.' : `¡Ahora a por el ${siguiente}!`)
-    : `No quedan movimientos. Cienes: ${logrados} · Mayor: ${mayor} · Tiempo: ${formato(tiempo)}`;
+  $('ftit').textContent = victoria ? '¡Victoria final!' : recien ? '¡Enhorabuena!' : 'Fin de la partida';
+  $('ftxt').textContent =
+    victoria ? `Has conseguido los tres 100: rojo, amarillo y verde. Tiempo: ${formato(marca)}` :
+    recien ? `¡Has conseguido el 100 ${lista(nuevos)}! ` +
+      (fin ? 'Pero ya no quedan movimientos.' : `Ya te queda menos para la victoria final de los tres 100: ${pendientes}.`) :
+    `No quedan movimientos. Colores con 100: ${logrados.length} de 3 · Mayor: ${mayor} · Tiempo: ${formato(tiempo)}`;
   $('otra').textContent = fin ? 'Jugar otra vez' : 'Nueva partida';
   $('ver').textContent = fin ? 'Ver tablero' : 'Seguir jugando';
 }
@@ -271,7 +276,7 @@ function desplazar(plan, px) {
 const devolver = plan => plan && plan.viajes.forEach(v => colocar(fichas[v.idx], v.idx, 0, 0, 160));
 
 function mover(plan, recorrido = 0) {
-  if (!plan.cambia) return devolver(plan);
+  if (ganado() || !plan.cambia) return devolver(plan);
   arrancar();
   const resto = Math.max(0, plan.max * paso - recorrido);
   const ms = Math.round(Math.min(200, 90 + resto * .35));
@@ -311,7 +316,7 @@ function mover(plan, recorrido = 0) {
 
 /* ---------- Gestos ---------- */
 tab.addEventListener('pointerdown', e => {
-  if (gesto || e.button > 0) return;
+  if (gesto || e.button > 0 || ganado()) return;
   asentar();
   if (!$('final').hidden) return;
   const r = tab.getBoundingClientRect();
@@ -394,7 +399,7 @@ function nueva() {
   asentar();
   parar();
   tiempo = 0;
-  logrados = 0;
+  logrados = [];
   marca = 0;
   g = Array(n * n).fill(null);
   salir();
@@ -422,8 +427,8 @@ function cargar(t) {
   if (!valida(s)) return nueva();
   g = s.g;
   tiempo = s.tiempo || 0;
-  logrados = contarCienes();
-  marca = logrados ? s.marca || tiempo : 0;   // partidas antiguas: no guardaban la marca
+  logrados = coloresCon100();
+  marca = logrados.length ? s.marca || tiempo : 0;   // partidas antiguas: no guardaban la marca
   montar();
 }
 
@@ -441,7 +446,7 @@ $('tams').addEventListener('click', e => {
 $('nueva').addEventListener('click', () => {
   if (gesto) return;
   asentar();
-  if (confirmar || bloqueado() || ahora() === 0) return nueva();
+  if (confirmar || ganado() || bloqueado() || ahora() === 0) return nueva();
   $('nueva').textContent = '¿Seguro? Toca otra vez';
   confirmar = setTimeout(restaurarBoton, 3000);
 });
