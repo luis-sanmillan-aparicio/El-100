@@ -14,10 +14,19 @@
 body{margin:0;background:var(--f);color:var(--t);font-family:ui-rounded,system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center;-webkit-user-select:none;user-select:none;padding-bottom:env(safe-area-inset-bottom,0px)}
 main{--w:min(94vw,max(56vh,280px),520px);width:var(--w);margin:auto;padding:14px 0 20px}
 h1{margin:0 0 12px;font-size:1.4rem}
-.barra{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.barra{display:flex;gap:6px;justify-content:space-between;flex-wrap:wrap}
 .grupo{display:flex;gap:4px;padding:4px;background:var(--c);border-radius:14px}
 button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:8px 14px;min-height:42px;background:var(--c);color:var(--t);cursor:pointer}
-.grupo button{background:transparent;line-height:1.15;padding:5px 12px}
+.grupo button{background:transparent;line-height:1.15;padding:5px 9px}
+#nueva{padding:8px 7px}
+#colores{flex:none;align-self:stretch;width:28px;min-height:42px;padding:3px;border-radius:8px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:2px}
+#colores i{border-radius:3px;background:#d92d3a}
+#colores i:nth-child(2){background:#ffd21f}
+#colores i:nth-child(3){background:#148a47;grid-column:1/-1}
+#colores.cuatro i:nth-child(3){grid-column:auto}
+#colores i:nth-child(4){background:#1f6fe0;display:none}
+#colores.cuatro i:nth-child(4){display:block}
+#colores:disabled{opacity:.35;cursor:default;transform:none}
 .grupo small{display:block;font-size:.72rem;font-weight:600}
 button[aria-pressed="true"]{background:var(--t);color:var(--f)}
 button:active{transform:scale(.96)}
@@ -35,6 +44,7 @@ button:active{transform:scale(.96)}
 .c0 span{background:#d92d3a}
 .c1 span{background:#ffd21f;color:#2b2200}
 .c2 span{background:#148a47}
+.c3 span{background:#1f6fe0}
 .nace span{animation:nace .2s ease-out}
 .funde span{animation:funde .22s ease-out}
 @keyframes nace{from{transform:scale(.3);opacity:0}}
@@ -52,6 +62,12 @@ button:active{transform:scale(.96)}
 #msg{margin:10px 0 0;min-height:1.4em;font-weight:700}
 #reglas{margin:2px 0 0;color:var(--suave);font-size:.9rem;line-height:1.45}
 @media(prefers-reduced-motion:reduce){.nace span,.funde span{animation:none}.ficha{transition:none!important}}
+/* Una sola fila: los tres bloques miden 50px de alto y el de colores es cuadrado */
+.barra{flex-wrap:nowrap;align-items:stretch}
+.grupo{flex:none;height:50px}
+.grupo button{font-size:clamp(.72rem,3.7vw,.95rem);padding:3px 6px}
+#nueva{flex:1;min-width:0;height:50px;padding:2px 4px;line-height:1.15;font-size:clamp(.75rem,3.9vw,1rem)}
+#colores{align-self:auto;width:50px;height:50px;min-height:50px;padding:9px;border-radius:14px;gap:3px}
 </style>
 </head>
 <body>
@@ -63,12 +79,13 @@ button:active{transform:scale(.96)}
       <button type="button" data-tam="5">5×5<small>Medio</small></button>
       <button type="button" data-tam="6">6×6<small>Fácil</small></button>
     </div>
+    <button type="button" id="colores"><i></i><i></i><i></i><i></i></button>
     <button type="button" id="nueva">Nueva partida</button>
   </div>
   <div class="marcador">
     <div><small id="meta">Mayor (100: 0 de 3)</small><b id="mayor">1</b></div>
     <div><small>Tiempo</small><b id="tiempo">0:00</b></div>
-    <div><small>Récord (3 × 100)</small><b id="record">—</b></div>
+    <div><small id="rtit">Récord (3 × 100)</small><b id="record">—</b></div>
   </div>
   <div class="zona">
     <div id="tab" tabindex="0" role="application"></div>
@@ -80,16 +97,17 @@ button:active{transform:scale(.96)}
     </div>
   </div>
   <p id="msg" role="status"></p>
-  <p id="reglas">Meta: un 100 de cada color (rojo, amarillo y verde). Arrastra o da un toque rápido: la fila o columna se desliza hasta el borde y los cuadrados seguidos del mismo color se funden y suman. Con teclado: flechas para elegir casilla, Mayús + flecha para mover.</p>
+  <p id="reglas"></p>
 </main>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
 const tab = $('tab');
-const NOMBRES = ['rojo', 'amarillo', 'verde'];
+const NOMBRES = ['rojo', 'amarillo', 'verde', 'azul'];
 const CLAVE = 'colfilas100v3-';   // misma clave: se conserva la partida guardada
 const PAD = 6, HUECO = 6;
 
+let nc = 3, jugada = false, fusiones = 0, turno = 0;   // nº de colores y si ya se ha movido
 let n = 4, g = [], fichas = [], logrados = [], marca = 0;   // logrados: colores con 100, en orden; marca: tiempo del último
 let lado = 0, paso = 0;
 let gesto = null, pendiente = null, sel = 0;
@@ -99,7 +117,9 @@ let tiempo = 0, desde = null, reloj = null, confirmar = 0;
 const leer = k => { try { return JSON.parse(localStorage.getItem(CLAVE + k)); } catch (e) { return null; } };
 const escribir = (k, v) => { try { localStorage.setItem(CLAVE + k, JSON.stringify(v)); } catch (e) {} };
 const ahora = () => tiempo + (desde ? Date.now() - desde : 0);
-const guardar = () => escribir(n, { g, marca, tiempo: ahora() });
+// Cada modo (3 o 4 colores) tiene su récord; con 3 se conservan las claves de siempre
+const claveRecord = () => (nc === 4 ? 'record4-' : 'record3-') + n;
+const guardar = () => escribir(n, { g, marca, tiempo: ahora(), nc, jugada, fusiones, turno });
 
 function formato(ms) {
   const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
@@ -120,10 +140,12 @@ function parar() {
 }
 
 /* ---------- Objetivo: un 100 de cada color ---------- */
-const coloresCon100 = () => [0, 1, 2].filter(c => g.some(x => x && x.c === c && x.v >= 100));
-const ganado = () => logrados.length === 3;
+const colores = () => [0, 1, 2, 3].slice(0, nc);
+const coloresCon100 = () => colores().filter(c => g.some(x => x && x.c === c && x.v >= 100));
+const ganado = () => logrados.length === nc;
 const lista = cs => cs.map(c => NOMBRES[c]).join(' y ');
-const faltan = () => [0, 1, 2].filter(c => !logrados.includes(c));
+const todos = () => colores().slice(0, -1).map(c => NOMBRES[c]).join(', ') + ' y ' + NOMBRES[nc - 1];
+const faltan = () => colores().filter(c => !logrados.includes(c));
 
 /* ---------- Reglas ---------- */
 function salir() {
@@ -131,7 +153,7 @@ function salir() {
   g.forEach((x, i) => { if (!x) libres.push(i); });
   if (!libres.length) return -1;
   const j = libres[Math.floor(Math.random() * libres.length)];
-  g[j] = { c: Math.floor(Math.random() * 3), v: 1 };
+  g[j] = { c: Math.floor(Math.random() * nc), v: nc === 4 ? (turno++ % 3) + 1 : 1 };   // con 4 colores: 1, 2, 3, 1, 2, 3…
   return j;
 }
 
@@ -226,13 +248,15 @@ function marcador() {
   const fin = victoria || bloqueado();
   if (fin) parar();
   if (recien && victoria) {
-    const r = leer('record3-' + n);
-    if (marca > 0 && (!r || marca < r)) escribir('record3-' + n, marca);
+    const r = leer(claveRecord());
+    if (marca > 0 && (!r || marca < r)) escribir(claveRecord(), marca);
   }
-  const r = leer('record3-' + n);
+  const r = leer(claveRecord());
   const quedan = faltan();
   const pendientes = (quedan.length === 1 ? 'solo falta el ' : 'faltan el ') + quedan.map(c => NOMBRES[c]).join(' y el ');
-  $('meta').textContent = logrados.length ? `Mayor (100: ${logrados.map(c => NOMBRES[c]).join(', ')})` : 'Mayor (100: 0 de 3)';
+  $('meta').textContent = logrados.length ? `Mayor (100: ${logrados.map(c => NOMBRES[c]).join(', ')})` : `Mayor (100: 0 de ${nc})`;
+  $('rtit').textContent = `Récord (${nc} × 100)`;
+  pintarColores();
   $('mayor').textContent = mayor;
   $('record').textContent = r ? formato(r) : '—';
   $('msg').textContent = victoria ? `¡Victoria final en ${formato(marca)}!` :
@@ -245,10 +269,10 @@ function marcador() {
   $('final').classList.toggle('premio', recien && !fin);
   $('ftit').textContent = victoria ? '¡Victoria final!' : recien ? '¡Enhorabuena!' : 'Fin de la partida';
   $('ftxt').textContent =
-    victoria ? `Has conseguido los tres 100: rojo, amarillo y verde. Tiempo: ${formato(marca)}` :
+    victoria ? `Has conseguido los ${nc === 4 ? 'cuatro' : 'tres'} 100: ${todos()}. Tiempo: ${formato(marca)}` :
     recien ? `¡Has conseguido el 100 ${lista(nuevos)}! ` +
-      (fin ? 'Pero ya no quedan movimientos.' : `Ya te queda menos para la victoria final de los tres 100: ${pendientes}.`) :
-    `No quedan movimientos. Colores con 100: ${logrados.length} de 3 · Mayor: ${mayor} · Tiempo: ${formato(tiempo)}`;
+      (fin ? 'Pero ya no quedan movimientos.' : `Ya te queda menos para la victoria final de los ${nc === 4 ? 'cuatro' : 'tres'} 100: ${pendientes}.`) :
+    `No quedan movimientos. Colores con 100: ${logrados.length} de ${nc} · Mayor: ${mayor} · Tiempo: ${formato(tiempo)}`;
   $('otra').textContent = fin ? 'Jugar otra vez' : 'Nueva partida';
   $('ver').textContent = fin ? 'Ver tablero' : 'Seguir jugando';
 }
@@ -278,6 +302,8 @@ const devolver = plan => plan && plan.viajes.forEach(v => colocar(fichas[v.idx],
 function mover(plan, recorrido = 0) {
   if (ganado() || !plan.cambia) return devolver(plan);
   arrancar();
+  jugada = true;
+  pintarColores();
   const resto = Math.max(0, plan.max * paso - recorrido);
   const ms = Math.round(Math.min(200, 90 + resto * .35));
   const sobran = [], fundidas = [], nuevas = fichas.slice();
@@ -298,7 +324,10 @@ function mover(plan, recorrido = 0) {
     if (antes[q].length > 1) fundidas.push(destino);
   });
   fichas = nuevas;
-  const nacida = salir();
+  // Con cuatro colores, al fundir sale ficha nueva tres de cada cinco veces: no, sí, no, sí, sí…
+  let sale = true;
+  if (nc === 4 && fundidas.length) sale = [false, true, false, true, true][fusiones++ % 5];
+  const nacida = sale ? salir() : -1;
   guardar();
 
   pendiente = {
@@ -401,6 +430,9 @@ function nueva() {
   tiempo = 0;
   logrados = [];
   marca = 0;
+  jugada = false;
+  fusiones = 0;
+  turno = 0;
   g = Array(n * n).fill(null);
   salir();
   salir();
@@ -411,7 +443,7 @@ function nueva() {
 
 function valida(s) {
   return s && Array.isArray(s.g) && s.g.length === n * n &&
-    s.g.every(x => x === null || (typeof x === 'object' && [0, 1, 2].includes(x.c) && x.v > 0)) &&
+    s.g.every(x => x === null || (typeof x === 'object' && [0, 1, 2, 3].slice(0, s.nc === 4 ? 4 : 3).includes(x.c) && x.v > 0)) &&
     (s.tiempo === undefined || s.tiempo >= 0);
 }
 
@@ -424,12 +456,38 @@ function cargar(t) {
   $('tams').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.tam) === n));
   restaurarBoton();
   const s = leer(n);
-  if (!valida(s)) return nueva();
+  const elegido = leer('nc') === 4 ? 4 : 3;
+  if (!valida(s) || (s.jugada === false && (s.nc || 3) !== elegido)) { nc = elegido; return nueva(); }
   g = s.g;
+  nc = s.nc === 4 ? 4 : 3;
+  fusiones = s.fusiones || 0;
+  turno = s.turno || 0;
+  // partidas antiguas: se da por empezada si hay algo más que las dos fichas iniciales
+  jugada = s.jugada ?? (s.tiempo > 0 || g.filter(Boolean).length > 2);
   tiempo = s.tiempo || 0;
   logrados = coloresCon100();
   marca = logrados.length ? s.marca || tiempo : 0;   // partidas antiguas: no guardaban la marca
   montar();
+}
+
+function reglas() {
+  const comun = ' Arrastra o da un toque rápido: la fila o columna se desliza hasta el borde y los cuadrados seguidos del mismo color se funden y suman.';
+  const teclado = ' Con teclado: flechas para elegir casilla, Mayús + flecha para mover.';
+  return nc === 4
+    ? 'Cuatro colores. Meta: un 100 de cada color (rojo, amarillo, verde y azul).' + comun +
+      ' Las fichas nuevas valen 1, 2 y 3 por turnos. Si no juntas fichas, siempre sale una nueva; si las juntas, sale tres de cada cinco veces.' + teclado
+    : 'Tres colores. Meta: un 100 de cada color (rojo, amarillo y verde).' + comun +
+      ' En cada movimiento sale una ficha nueva que vale 1.' + teclado;
+}
+
+function pintarColores() {
+  const b = $('colores');
+  b.disabled = jugada;
+  b.classList.toggle('cuatro', nc === 4);
+  const t = nc === 4 ? 'Cuatro colores' : 'Tres colores';
+  b.setAttribute('aria-label', t + (jugada ? ' (no se puede cambiar a media partida)' : '. Pulsa para cambiar'));
+  b.title = t;
+  $('reglas').textContent = reglas();
 }
 
 function restaurarBoton() {
@@ -441,6 +499,13 @@ function restaurarBoton() {
 $('tams').addEventListener('click', e => {
   const b = e.target.closest('button[data-tam]');
   if (b && !gesto && Number(b.dataset.tam) !== n) cargar(Number(b.dataset.tam));
+});
+
+$('colores').addEventListener('click', () => {
+  if (gesto || jugada) return;
+  nc = nc === 3 ? 4 : 3;
+  escribir('nc', nc);
+  nueva();                 // reparte las fichas iniciales con los nuevos colores
 });
 
 $('nueva').addEventListener('click', () => {
@@ -472,6 +537,7 @@ new ResizeObserver(() => {
   fichas.forEach((el, i) => { colocar(el, i); vestir(el, g[i]); });
 }).observe(tab);
 
+escribir('nc', 3);   // al abrir o recargar, tres colores por defecto
 const guardado = leer('n');
 cargar([4, 5, 6].includes(guardado) ? guardado : 4);
 </script>
