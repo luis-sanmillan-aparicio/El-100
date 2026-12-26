@@ -68,6 +68,13 @@ button:active{transform:scale(.96)}
 .grupo button{font-size:clamp(.72rem,3.7vw,.95rem);padding:3px 6px}
 #nueva{flex:1;min-width:0;height:50px;padding:2px 4px;line-height:1.15;font-size:clamp(.75rem,3.9vw,1rem)}
 #colores{align-self:auto;width:50px;height:50px;min-height:50px;padding:9px;border-radius:14px;gap:3px}
+/* Aviso de partida empezada: debajo del tablero, para verlo entero */
+#final.pregunta{position:static;flex-direction:row;flex-wrap:wrap;gap:8px;margin-top:8px;padding:12px;background:var(--h);color:var(--t);animation:none}
+#final.pregunta h2{width:100%;font-size:1.15rem}
+#final.pregunta p{width:100%;margin:0}
+#final.pregunta button{min-width:0;flex:1}
+#final.pregunta #ver{background:var(--t);color:var(--f)}
+#final.pregunta #otra{color:var(--t);box-shadow:inset 0 0 0 2px var(--t)}
 </style>
 </head>
 <body>
@@ -111,7 +118,7 @@ let nc = 3, jugada = false, fusiones = 0, turno = 0;   // nº de colores y si ya
 let n = 4, g = [], fichas = [], logrados = [], marca = 0;   // logrados: colores con 100, en orden; marca: tiempo del último
 let lado = 0, paso = 0;
 let gesto = null, pendiente = null, sel = 0;
-let tiempo = 0, desde = null, reloj = null, confirmar = 0;
+let tiempo = 0, desde = null, reloj = null;
 
 /* ---------- Guardado y reloj ---------- */
 const leer = k => { try { return JSON.parse(localStorage.getItem(CLAVE + k)); } catch (e) { return null; } };
@@ -266,7 +273,7 @@ function marcador() {
     `Fila ${f + 1}: ` + g.slice(f * n, f * n + n).map(x => x ? NOMBRES[x.c] + ' ' + x.v : 'vacía').join(', ')).join('. '));
   pintarTiempo();
   $('final').hidden = !(recien || fin);
-  $('final').classList.toggle('premio', recien && !fin);
+  $('final').className = recien && !fin ? 'premio' : '';
   $('ftit').textContent = victoria ? '¡Victoria final!' : recien ? '¡Enhorabuena!' : 'Fin de la partida';
   $('ftxt').textContent =
     victoria ? `Has conseguido los ${nc === 4 ? 'cuatro' : 'tres'} 100: ${todos()}. Tiempo: ${formato(marca)}` :
@@ -438,7 +445,6 @@ function nueva() {
   salir();
   montar();
   guardar();
-  restaurarBoton();
 }
 
 function valida(s) {
@@ -454,7 +460,6 @@ function cargar(t) {
   sel = 0;
   escribir('n', n);
   $('tams').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.tam) === n));
-  restaurarBoton();
   const s = leer(n);
   const elegido = leer('nc') === 4 ? 4 : 3;
   if (!valida(s) || (s.jugada === false && (s.nc || 3) !== elegido)) { nc = elegido; return nueva(); }
@@ -467,7 +472,10 @@ function cargar(t) {
   tiempo = s.tiempo || 0;
   logrados = coloresCon100();
   marca = logrados.length ? s.marca || tiempo : 0;   // partidas antiguas: no guardaban la marca
+  // Una partida terminada (ganada o sin movimientos) no se conserva
+  if (ganado() || bloqueado()) { nc = elegido; return nueva(); }
   montar();
+  preguntar();
 }
 
 function reglas() {
@@ -490,10 +498,17 @@ function pintarColores() {
   $('reglas').textContent = reglas();
 }
 
-function restaurarBoton() {
-  clearTimeout(confirmar);
-  confirmar = 0;
-  $('nueva').textContent = 'Nueva partida';
+// Partida empezada: se ve en el tablero y se pregunta si seguir o empezar otra
+function preguntar() {
+  if (!jugada || ganado() || bloqueado()) return false;
+  parar();
+  $('final').className = 'premio pregunta';
+  $('ftit').textContent = 'Tienes una partida empezada';
+  $('ftxt').textContent = `${n}×${n} · ${nc} colores · Tiempo: ${formato(tiempo)}`;
+  $('otra').textContent = 'Nueva partida';
+  $('ver').textContent = 'Seguir jugando';
+  $('final').hidden = false;
+  return true;
 }
 
 $('tams').addEventListener('click', e => {
@@ -511,9 +526,7 @@ $('colores').addEventListener('click', () => {
 $('nueva').addEventListener('click', () => {
   if (gesto) return;
   asentar();
-  if (confirmar || ganado() || bloqueado() || ahora() === 0) return nueva();
-  $('nueva').textContent = '¿Seguro? Toca otra vez';
-  confirmar = setTimeout(restaurarBoton, 3000);
+  if (!preguntar()) nueva();
 });
 
 $('otra').addEventListener('click', nueva);
