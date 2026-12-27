@@ -176,8 +176,8 @@ function salir() {
   g.forEach((x, i) => { if (!x) libres.push(i); });
   if (!libres.length) return -1;
   const j = libres[Math.floor(Math.random() * libres.length)];
-  // con 4 colores: 1, 2, 3 por turnos; con 5 colores: 1, 2, 3, 4
-  g[j] = { c: Math.floor(Math.random() * nc), v: nc === 3 ? 1 : (turno++ % (nc - 1)) + 1 };
+  // con 4 colores: 1, 2, 3 por turnos; con 5 colores: 1, 2, 3, 4, 5
+  g[j] = { c: Math.floor(Math.random() * nc), v: nc === 3 ? 1 : (turno++ % (nc === 5 ? 5 : 3)) + 1 };
   return j;
 }
 
@@ -505,7 +505,7 @@ function reglas() {
   if (nc === 3) return 'Tres colores. Meta: un 100 de cada color (rojo, amarillo y verde).' + comun +
     ' En cada movimiento sale una ficha nueva que vale 1.' + teclado;
   return `${nc === 5 ? 'Cinco' : 'Cuatro'} colores. Meta: un 100 de cada color (${todos()}).` + comun +
-    ` Las fichas nuevas valen ${nc === 5 ? '1, 2, 3 y 4' : '1, 2 y 3'} por turnos. Si no juntas fichas, siempre sale una nueva; si las juntas, sale ${nc === 5 ? 'dos de cada cinco' : 'tres de cada cinco'} veces.` + teclado;
+    ` Las fichas nuevas valen ${nc === 5 ? '1, 2, 3, 4 y 5' : '1, 2 y 3'} por turnos. Si no juntas fichas, siempre sale una nueva; si las juntas, sale ${nc === 5 ? 'dos de cada cinco' : 'tres de cada cinco'} veces.` + teclado;
 }
 
 function pintarColores() {
