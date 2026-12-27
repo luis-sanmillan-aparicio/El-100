@@ -353,7 +353,9 @@ function mover(plan, recorrido = 0) {
   fichas = nuevas;
   // Con 4 o 5 colores, al fundir sale ficha nueva tres de cada cinco veces: no, sí, no, sí, sí…
   let sale = true;
-  if (nc > 3 && fundidas.length) sale = [false, true, false, true, true][fusiones++ % 5];
+  
+  if (nc === 4 && fundidas.length) sale = [false, true, false, true, true][fusiones++ % 5];
+  if (nc === 5 && fundidas.length) sale = [false, true][fusiones++ % 2];
   const nacida = sale ? salir() : -1;
   guardar();
 
