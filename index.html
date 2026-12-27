@@ -351,10 +351,10 @@ function mover(plan, recorrido = 0) {
     if (antes[q].length > 1) fundidas.push(destino);
   });
   fichas = nuevas;
-  // Al fundir: con 4 colores sale ficha nueva 3 de cada 5 veces; con 5 colores, 2 de cada 5 (no, sí, no, sí, no)
+  // Al fundir: con 4 colores sale ficha nueva 3 de cada 5 veces; con 5 colores, 3 de cada 7 (no, sí, no, sí, no, sí, no)
   let sale = true;
   if (nc === 4 && fundidas.length) sale = [false, true, false, true, true][fusiones++ % 5];
-  if (nc === 5 && fundidas.length) sale = [false, true, false, true, false][fusiones++ % 5];
+  if (nc === 5 && fundidas.length) sale = [false, true, false, true, false, true, false][fusiones++ % 7];
   const nacida = sale ? salir() : -1;
   guardar();
 
@@ -505,7 +505,7 @@ function reglas() {
   if (nc === 3) return 'Tres colores. Meta: un 100 de cada color (rojo, amarillo y verde).' + comun +
     ' En cada movimiento sale una ficha nueva que vale 1.' + teclado;
   return `${nc === 5 ? 'Cinco' : 'Cuatro'} colores. Meta: un 100 de cada color (${todos()}).` + comun +
-    ` Las fichas nuevas valen ${nc === 5 ? '1, 2, 3, 4 y 5' : '1, 2 y 3'} por turnos. Si no juntas fichas, siempre sale una nueva; si las juntas, sale ${nc === 5 ? 'dos de cada cinco' : 'tres de cada cinco'} veces.` + teclado;
+    ` Las fichas nuevas valen ${nc === 5 ? '1, 2, 3, 4 y 5' : '1, 2 y 3'} por turnos. Si no juntas fichas, siempre sale una nueva; si las juntas, sale ${nc === 5 ? 'tres de cada siete' : 'tres de cada cinco'} veces.` + teclado;
 }
 
 function pintarColores() {
